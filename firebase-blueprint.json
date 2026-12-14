@@ -1,0 +1,416 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Platform user account with role and outlet isolation scope.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "outlet_owner", "outlet_manager", "employee", "sales_manager", "area_manager"] },
+        "outletId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "suspended", "pending"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "outletId", "status", "createdAt", "updatedAt"]
+    },
+    "Outlet": {
+      "title": "Outlet",
+      "description": "Agent Banking outlet registered on the platform.",
+      "type": "object",
+      "properties": {
+        "outletCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "managerEmail": { "type": "string", "maxLength": 160 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "upazila": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "address": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "contact": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletCode", "name", "ownerName", "managerName", "district", "upazila", "address", "contact", "email", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee assigned to an Agent Banking outlet.",
+      "type": "object",
+      "properties": {
+        "employeeCode": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["outlet_owner", "outlet_manager", "employee", "sales_manager", "area_manager"] },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "nidMasked": { "type": "string", "maxLength": 32 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "on_leave", "suspended"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeCode", "outletId", "fullName", "role", "designation", "phone", "email", "joiningDate", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Outlet-scoped customer profile with masked identity references.",
+      "type": "object",
+      "properties": {
+        "customerRef": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "nidMasked": { "type": "string", "maxLength": 32 },
+        "accountRefMasked": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "district": { "type": "string", "maxLength": 64 },
+        "upazila": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerRef", "outletId", "fullName", "phone", "nidMasked", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "KycRecord": {
+      "title": "KycRecord",
+      "description": "KYC verification entry linked to a customer reference and outlet.",
+      "type": "object",
+      "properties": {
+        "kycRef": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerRef": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentType": { "type": "string", "enum": ["NID", "Passport", "Birth Certificate", "Trade License"] },
+        "nidLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "under_review", "verified", "rejected"] },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kycRef", "customerRef", "customerName", "outletId", "documentType", "nidLast4", "verificationStatus", "riskLevel", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Daily employee attendance record with selfie storage reference and consent-based GPS.",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "checkInTime": { "type": "string", "maxLength": 40 },
+        "checkOutTime": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["present", "late", "checked_out"] },
+        "selfieUrl": { "type": "string", "maxLength": 500 },
+        "gpsConsent": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "employeeId", "employeeName", "userId", "dateKey", "checkInTime", "status", "gpsConsent", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee leave request and manager approval workflow.",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaveType": { "type": "string", "enum": ["casual", "sick", "annual", "emergency"] },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "daysCount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "reviewRemarks": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "employeeId", "employeeName", "userId", "leaveType", "startDate", "endDate", "daysCount", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Remittance": {
+      "title": "Remittance",
+      "description": "Foreign remittance disbursement register with masked reference only.",
+      "type": "object",
+      "properties": {
+        "remittanceRef": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "senderCountry": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "beneficiaryPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "customerRef": { "type": "string", "maxLength": 40 },
+        "amountBDT": { "type": "number" },
+        "exchangeChannel": { "type": "string", "enum": ["Western Union", "MoneyGram", "Ria", "SWIFT", "bKash/Mobile", "Other"] },
+        "pinRefMasked": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["pending", "disbursed", "flagged"] },
+        "handledBy": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["remittanceRef", "outletId", "senderName", "senderCountry", "beneficiaryName", "beneficiaryPhone", "amountBDT", "exchangeChannel", "pinRefMasked", "status", "handledBy", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AtmCard": {
+      "title": "AtmCard",
+      "description": "ATM Card inventory record using masked reference only (never full PAN, PIN, or CVV).",
+      "type": "object",
+      "properties": {
+        "cardRef": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "maskedCardRef": { "type": "string", "minLength": 19, "maxLength": 19, "pattern": "^XXXX-XXXX-XXXX-[0-9]{4}$" },
+        "customerRef": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "currentOutletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "previousOutletId": { "type": "string", "maxLength": 128 },
+        "pendingTransferId": { "type": "string", "maxLength": 128 },
+        "receivedDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["in_stock", "assigned", "ready_for_delivery", "delivered", "pending_transfer", "returned", "damaged", "lost"] },
+        "responsibleEmployee": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "lastUpdatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cardRef", "maskedCardRef", "currentOutletId", "receivedDate", "status", "responsibleEmployee", "lastUpdatedBy", "createdAt", "updatedAt"]
+    },
+    "AtmCardTransfer": {
+      "title": "AtmCardTransfer",
+      "description": "Inter-outlet ATM card transfer requiring receiving outlet confirmation.",
+      "type": "object",
+      "properties": {
+        "transferRef": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardRef": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "maskedCardRef": { "type": "string", "minLength": 19, "maxLength": 19, "pattern": "^XXXX-XXXX-XXXX-[0-9]{4}$" },
+        "fromOutletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toOutletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "receiverUid": { "type": "string", "maxLength": 128 },
+        "receiverName": { "type": "string", "maxLength": 120 },
+        "transferDate": { "type": "string", "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending_confirmation", "confirmed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferRef", "cardId", "cardRef", "maskedCardRef", "fromOutletId", "toOutletId", "senderUid", "senderName", "transferDate", "status", "createdAt", "updatedAt"]
+    },
+    "AtmCardDelivery": {
+      "title": "AtmCardDelivery",
+      "description": "Immutable delivery register proving single delivery per ATM card.",
+      "type": "object",
+      "properties": {
+        "deliveryRef": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardRef": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "maskedCardRef": { "type": "string", "minLength": 19, "maxLength": 19, "pattern": "^XXXX-XXXX-XXXX-[0-9]{4}$" },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerRef": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "deliveredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deliveredByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "recipientSignatureName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "deliveryDate": { "type": "string", "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["delivered"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deliveryRef", "cardId", "cardRef", "maskedCardRef", "outletId", "customerRef", "customerName", "deliveredByUid", "deliveredByName", "recipientSignatureName", "deliveryDate", "status", "createdAt"]
+    },
+    "AtmCardMovement": {
+      "title": "AtmCardMovement",
+      "description": "Append-only lifecycle movement history event for an ATM card.",
+      "type": "object",
+      "properties": {
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cardRef": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromOutletId": { "type": "string", "maxLength": 128 },
+        "toOutletId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cardId", "cardRef", "outletId", "action", "actorUid", "actorName", "createdAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Secure document upload metadata linked to Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["KYC", "Compliance", "Agreement", "Audit", "Remittance", "Branding", "Other"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileType": { "type": "string", "maxLength": 80 },
+        "fileSizeBytes": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "downloadUrl": { "type": "string", "maxLength": 600 },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "title", "category", "fileName", "fileType", "fileSizeBytes", "storagePath", "downloadUrl", "uploadedByUid", "uploadedByName", "createdAt"]
+    },
+    "ReportRecord": {
+      "title": "ReportRecord",
+      "description": "Generated operational report metadata (daily, weekly, monthly).",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "periodType": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "reportModule": { "type": "string", "enum": ["summary", "atm_cards", "remittance", "kyc", "attendance"] },
+        "dateRangeLabel": { "type": "string", "maxLength": 80 },
+        "generatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generatedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "totalRecords": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "title", "periodType", "reportModule", "dateRangeLabel", "generatedByUid", "generatedByName", "totalRecords", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Outlet and role-targeted operational notifications.",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetRole": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["transfer", "kyc", "leave", "security", "system"] },
+        "isRead": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "title", "message", "category", "isRead", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit log.",
+      "type": "object",
+      "properties": {
+        "outletId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["outletId", "actorUid", "actorName", "actorRole", "action", "targetCollection", "targetId", "details", "createdAt"]
+    },
+    "BrandingSetting": {
+      "title": "BrandingSetting",
+      "description": "Authorized logo and platform display settings.",
+      "type": "object",
+      "properties": {
+        "authorizedLogoUrl": { "type": "string", "maxLength": 600 },
+        "logoMode": { "type": "string", "enum": ["none", "attached", "custom_upload"] },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logoMode", "tagline", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles with role and outlet isolation scope."
+    },
+    "/outlets/{outletId}": {
+      "schema": { "$ref": "#/entities/Outlet" },
+      "description": "Registered Agent Banking outlets."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Outlet employees."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Outlet-scoped customer directory."
+    },
+    "/kyc_records/{kycId}": {
+      "schema": { "$ref": "#/entities/KycRecord" },
+      "description": "Customer KYC verification register."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Daily employee attendance records."
+    },
+    "/leave_requests/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Employee leave requests."
+    },
+    "/remittances/{remittanceId}": {
+      "schema": { "$ref": "#/entities/Remittance" },
+      "description": "Foreign remittance register."
+    },
+    "/atm_cards/{cardId}": {
+      "schema": { "$ref": "#/entities/AtmCard" },
+      "description": "ATM card inventory with masked references only."
+    },
+    "/atm_card_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/AtmCardTransfer" },
+      "description": "Inter-outlet ATM card transfers requiring confirmation."
+    },
+    "/atm_card_deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/AtmCardDelivery" },
+      "description": "ATM card delivery register."
+    },
+    "/atm_card_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/AtmCardMovement" },
+      "description": "Append-only ATM card lifecycle movement history."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Uploaded operational documents."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportRecord" },
+      "description": "Generated report summaries."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Operational notifications."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security and operational audit trail."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BrandingSetting" },
+      "description": "Platform branding and authorized logo configuration."
+    }
+  }
+}

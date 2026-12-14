@@ -1,0 +1,6 @@
+{
+  "name": "DBBL AGENT PRO",
+  "description": "Smart Management for Agent Banking Outlets — Multi-outlet operations, KYC register, attendance, remittance & ATM card inventory.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

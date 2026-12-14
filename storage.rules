@@ -1,0 +1,48 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidUpload(maxSizeBytes) {
+      return request.resource != null &&
+        request.resource.size <= maxSizeBytes &&
+        (
+          request.resource.contentType.matches('image/(png|jpeg|webp)') ||
+          request.resource.contentType == 'application/pdf' ||
+          request.resource.contentType.matches('application/vnd\\..*')
+        );
+    }
+
+    // Outlet-scoped operational documents (PDF, images, spreadsheets up to 10 MB)
+    match /outlets/{outletId}/documents/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidUpload(10 * 1024 * 1024);
+    }
+
+    // Attendance selfies (images only up to 5 MB)
+    match /outlets/{outletId}/attendance/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource != null &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    // Authorized branding logo upload (images only up to 2 MB)
+    match /branding/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() &&
+        request.auth.token.email == 'nahid47567@gmail.com' &&
+        request.resource != null &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+  }
+}

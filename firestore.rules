@@ -1,0 +1,811 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'nahid47567@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userDoc().status == 'active' && userDoc().role == 'super_admin');
+    }
+
+    function isRegionalManager() {
+      return isVerifiedUser() && hasUserDoc() && userDoc().status == 'active' &&
+        (userDoc().role == 'area_manager' || userDoc().role == 'sales_manager');
+    }
+
+    function isOutletAdmin(outletId) {
+      return isVerifiedUser() && hasUserDoc() && userDoc().status == 'active' &&
+        userDoc().outletId == outletId &&
+        (userDoc().role == 'outlet_owner' || userDoc().role == 'outlet_manager');
+    }
+
+    function isOutletMember(outletId) {
+      return isVerifiedUser() && hasUserDoc() && userDoc().status == 'active' &&
+        userDoc().outletId == outletId;
+    }
+
+    function canReadOutlet(outletId) {
+      return isSuperAdmin() || isRegionalManager() || isOutletMember(outletId);
+    }
+
+    function outletExists(outletId) {
+      return isValidId(outletId) && exists(/databases/$(database)/documents/outlets/$(outletId));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'outletId', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'outletId', 'phone', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidStr(data.email, 3, 160) &&
+        isValidStr(data.displayName, 1, 120) &&
+        data.role in ['super_admin', 'outlet_owner', 'outlet_manager', 'employee', 'sales_manager', 'area_manager'] &&
+        isValidStr(data.outletId, 1, 128) &&
+        (!('phone' in data) || isValidStr(data.phone, 0, 32)) &&
+        data.status in ['active', 'suspended', 'pending'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOutlet(data) {
+      return data.keys().hasAll(['outletCode', 'name', 'ownerName', 'managerName', 'district', 'upazila', 'address', 'contact', 'email', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['outletCode', 'name', 'ownerName', 'ownerEmail', 'ownerUid', 'managerName', 'managerEmail', 'managerUid', 'district', 'upazila', 'address', 'contact', 'email', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.outletCode, 3, 32) && data.outletCode.matches('^[A-Z0-9\\-]+$') &&
+        isValidStr(data.name, 2, 120) &&
+        isValidStr(data.ownerName, 2, 120) &&
+        (!('ownerEmail' in data) || isValidStr(data.ownerEmail, 0, 160)) &&
+        (!('ownerUid' in data) || isValidStr(data.ownerUid, 0, 128)) &&
+        isValidStr(data.managerName, 2, 120) &&
+        (!('managerEmail' in data) || isValidStr(data.managerEmail, 0, 160)) &&
+        (!('managerUid' in data) || isValidStr(data.managerUid, 0, 128)) &&
+        isValidStr(data.district, 2, 64) &&
+        isValidStr(data.upazila, 2, 64) &&
+        isValidStr(data.address, 4, 240) &&
+        isValidStr(data.contact, 6, 32) &&
+        isValidStr(data.email, 3, 160) &&
+        data.status in ['active', 'suspended'] &&
+        isValidStr(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['employeeCode', 'outletId', 'fullName', 'role', 'designation', 'phone', 'email', 'joiningDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['employeeCode', 'outletId', 'userId', 'fullName', 'role', 'designation', 'phone', 'email', 'nidMasked', 'joiningDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.employeeCode, 2, 32) && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.outletId) &&
+        (!('userId' in data) || isValidStr(data.userId, 0, 128)) &&
+        isValidStr(data.fullName, 2, 120) &&
+        data.role in ['outlet_owner', 'outlet_manager', 'employee', 'sales_manager', 'area_manager'] &&
+        isValidStr(data.designation, 2, 80) &&
+        isValidStr(data.phone, 6, 32) &&
+        isValidStr(data.email, 3, 160) &&
+        (!('nidMasked' in data) || isValidStr(data.nidMasked, 0, 32)) &&
+        isValidStr(data.joiningDate, 4, 20) &&
+        data.status in ['active', 'on_leave', 'suspended'] &&
+        isValidStr(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['customerRef', 'outletId', 'fullName', 'phone', 'nidMasked', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['customerRef', 'outletId', 'fullName', 'phone', 'nidMasked', 'accountRefMasked', 'address', 'district', 'upazila', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.customerRef, 3, 40) && data.customerRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.outletId) &&
+        isValidStr(data.fullName, 2, 120) &&
+        isValidStr(data.phone, 6, 32) &&
+        isValidStr(data.nidMasked, 4, 32) &&
+        (!('accountRefMasked' in data) || isValidStr(data.accountRefMasked, 0, 40)) &&
+        (!('address' in data) || isValidStr(data.address, 0, 240)) &&
+        (!('district' in data) || isValidStr(data.district, 0, 64)) &&
+        (!('upazila' in data) || isValidStr(data.upazila, 0, 64)) &&
+        data.status in ['active', 'inactive'] &&
+        isValidStr(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKycRecord(data) {
+      return data.keys().hasAll(['kycRef', 'customerRef', 'customerName', 'outletId', 'documentType', 'nidLast4', 'verificationStatus', 'riskLevel', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['kycRef', 'customerRef', 'customerName', 'outletId', 'documentType', 'nidLast4', 'verificationStatus', 'riskLevel', 'verifiedBy', 'remarks', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.kycRef, 3, 40) && data.kycRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidStr(data.customerRef, 3, 40) && data.customerRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidStr(data.customerName, 2, 120) &&
+        isValidId(data.outletId) &&
+        data.documentType in ['NID', 'Passport', 'Birth Certificate', 'Trade License'] &&
+        isValidStr(data.nidLast4, 4, 4) && data.nidLast4.matches('^[0-9]{4}$') &&
+        data.verificationStatus in ['pending', 'under_review', 'verified', 'rejected'] &&
+        data.riskLevel in ['low', 'medium', 'high'] &&
+        (!('verifiedBy' in data) || isValidStr(data.verifiedBy, 0, 120)) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 300)) &&
+        isValidStr(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['outletId', 'employeeId', 'employeeName', 'userId', 'dateKey', 'checkInTime', 'status', 'gpsConsent', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['outletId', 'employeeId', 'employeeName', 'userId', 'dateKey', 'checkInTime', 'checkOutTime', 'status', 'selfieUrl', 'gpsConsent', 'latitude', 'longitude', 'remarks', 'createdAt', 'updatedAt']) &&
+        isValidId(data.outletId) &&
+        isValidStr(data.employeeId, 1, 128) &&
+        isValidStr(data.employeeName, 2, 120) &&
+        isValidStr(data.userId, 1, 128) &&
+        isValidStr(data.dateKey, 10, 10) && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidStr(data.checkInTime, 1, 40) &&
+        (!('checkOutTime' in data) || isValidStr(data.checkOutTime, 0, 40)) &&
+        data.status in ['present', 'late', 'checked_out'] &&
+        (!('selfieUrl' in data) || isValidStr(data.selfieUrl, 0, 500)) &&
+        data.gpsConsent is bool &&
+        (!('latitude' in data) || data.latitude is number) &&
+        (!('longitude' in data) || data.longitude is number) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll(['outletId', 'employeeId', 'employeeName', 'userId', 'leaveType', 'startDate', 'endDate', 'daysCount', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['outletId', 'employeeId', 'employeeName', 'userId', 'leaveType', 'startDate', 'endDate', 'daysCount', 'reason', 'status', 'reviewedBy', 'reviewRemarks', 'createdAt', 'updatedAt']) &&
+        isValidId(data.outletId) &&
+        isValidStr(data.employeeId, 1, 128) &&
+        isValidStr(data.employeeName, 2, 120) &&
+        isValidStr(data.userId, 1, 128) &&
+        data.leaveType in ['casual', 'sick', 'annual', 'emergency'] &&
+        isValidStr(data.startDate, 8, 10) &&
+        isValidStr(data.endDate, 8, 10) &&
+        data.daysCount is number && data.daysCount >= 1 && data.daysCount <= 365 &&
+        isValidStr(data.reason, 3, 400) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewedBy' in data) || isValidStr(data.reviewedBy, 0, 120)) &&
+        (!('reviewRemarks' in data) || isValidStr(data.reviewRemarks, 0, 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRemittance(data) {
+      return data.keys().hasAll(['remittanceRef', 'outletId', 'senderName', 'senderCountry', 'beneficiaryName', 'beneficiaryPhone', 'amountBDT', 'exchangeChannel', 'pinRefMasked', 'status', 'handledBy', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['remittanceRef', 'outletId', 'senderName', 'senderCountry', 'beneficiaryName', 'beneficiaryPhone', 'customerRef', 'amountBDT', 'exchangeChannel', 'pinRefMasked', 'status', 'handledBy', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.remittanceRef, 3, 40) && data.remittanceRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.outletId) &&
+        isValidStr(data.senderName, 2, 120) &&
+        isValidStr(data.senderCountry, 2, 80) &&
+        isValidStr(data.beneficiaryName, 2, 120) &&
+        isValidStr(data.beneficiaryPhone, 6, 32) &&
+        (!('customerRef' in data) || isValidStr(data.customerRef, 0, 40)) &&
+        data.amountBDT is number && data.amountBDT > 0 && data.amountBDT <= 50000000 &&
+        data.exchangeChannel in ['Western Union', 'MoneyGram', 'Ria', 'SWIFT', 'bKash/Mobile', 'Other'] &&
+        isValidStr(data.pinRefMasked, 2, 24) &&
+        data.status in ['pending', 'disbursed', 'flagged'] &&
+        isValidStr(data.handledBy, 1, 120) &&
+        isValidStr(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAtmCard(data) {
+      return data.keys().hasAll(['cardRef', 'maskedCardRef', 'currentOutletId', 'receivedDate', 'status', 'responsibleEmployee', 'lastUpdatedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['cardRef', 'maskedCardRef', 'customerRef', 'customerName', 'currentOutletId', 'previousOutletId', 'pendingTransferId', 'receivedDate', 'status', 'responsibleEmployee', 'remarks', 'lastUpdatedBy', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.cardRef, 4, 40) && data.cardRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidStr(data.maskedCardRef, 19, 19) && data.maskedCardRef.matches('^XXXX-XXXX-XXXX-[0-9]{4}$') &&
+        (!('customerRef' in data) || isValidStr(data.customerRef, 0, 40)) &&
+        (!('customerName' in data) || isValidStr(data.customerName, 0, 120)) &&
+        isValidId(data.currentOutletId) &&
+        (!('previousOutletId' in data) || isValidStr(data.previousOutletId, 0, 128)) &&
+        (!('pendingTransferId' in data) || isValidStr(data.pendingTransferId, 0, 128)) &&
+        isValidStr(data.receivedDate, 4, 20) &&
+        data.status in ['in_stock', 'assigned', 'ready_for_delivery', 'delivered', 'pending_transfer', 'returned', 'damaged', 'lost'] &&
+        isValidStr(data.responsibleEmployee, 1, 120) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 300)) &&
+        isValidStr(data.lastUpdatedBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAtmCardTransfer(data) {
+      return data.keys().hasAll(['transferRef', 'cardId', 'cardRef', 'maskedCardRef', 'fromOutletId', 'toOutletId', 'senderUid', 'senderName', 'transferDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['transferRef', 'cardId', 'cardRef', 'maskedCardRef', 'fromOutletId', 'toOutletId', 'senderUid', 'senderName', 'receiverUid', 'receiverName', 'transferDate', 'remarks', 'status', 'createdAt', 'updatedAt']) &&
+        isValidStr(data.transferRef, 4, 40) && data.transferRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.cardId) &&
+        isValidStr(data.cardRef, 4, 40) &&
+        isValidStr(data.maskedCardRef, 19, 19) && data.maskedCardRef.matches('^XXXX-XXXX-XXXX-[0-9]{4}$') &&
+        isValidId(data.fromOutletId) &&
+        isValidId(data.toOutletId) &&
+        data.fromOutletId != data.toOutletId &&
+        isValidStr(data.senderUid, 1, 128) &&
+        isValidStr(data.senderName, 2, 120) &&
+        (!('receiverUid' in data) || isValidStr(data.receiverUid, 0, 128)) &&
+        (!('receiverName' in data) || isValidStr(data.receiverName, 0, 120)) &&
+        isValidStr(data.transferDate, 4, 20) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 300)) &&
+        data.status in ['pending_confirmation', 'confirmed', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAtmCardDelivery(data) {
+      return data.keys().hasAll(['deliveryRef', 'cardId', 'cardRef', 'maskedCardRef', 'outletId', 'customerRef', 'customerName', 'deliveredByUid', 'deliveredByName', 'recipientSignatureName', 'deliveryDate', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['deliveryRef', 'cardId', 'cardRef', 'maskedCardRef', 'outletId', 'customerRef', 'customerName', 'deliveredByUid', 'deliveredByName', 'recipientSignatureName', 'deliveryDate', 'remarks', 'status', 'createdAt']) &&
+        isValidStr(data.deliveryRef, 4, 40) && data.deliveryRef.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.cardId) &&
+        isValidStr(data.cardRef, 4, 40) &&
+        isValidStr(data.maskedCardRef, 19, 19) && data.maskedCardRef.matches('^XXXX-XXXX-XXXX-[0-9]{4}$') &&
+        isValidId(data.outletId) &&
+        isValidStr(data.customerRef, 2, 40) &&
+        isValidStr(data.customerName, 2, 120) &&
+        isValidStr(data.deliveredByUid, 1, 128) &&
+        isValidStr(data.deliveredByName, 2, 120) &&
+        isValidStr(data.recipientSignatureName, 2, 120) &&
+        isValidStr(data.deliveryDate, 4, 20) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 300)) &&
+        data.status == 'delivered' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAtmCardMovement(data) {
+      return data.keys().hasAll(['cardId', 'cardRef', 'outletId', 'action', 'actorUid', 'actorName', 'createdAt']) &&
+        data.keys().hasOnly(['cardId', 'cardRef', 'outletId', 'fromOutletId', 'toOutletId', 'action', 'actorUid', 'actorName', 'remarks', 'createdAt']) &&
+        isValidId(data.cardId) &&
+        isValidStr(data.cardRef, 4, 40) &&
+        isValidId(data.outletId) &&
+        (!('fromOutletId' in data) || isValidStr(data.fromOutletId, 0, 128)) &&
+        (!('toOutletId' in data) || isValidStr(data.toOutletId, 0, 128)) &&
+        isValidStr(data.action, 2, 64) &&
+        isValidStr(data.actorUid, 1, 128) &&
+        isValidStr(data.actorName, 1, 120) &&
+        (!('remarks' in data) || isValidStr(data.remarks, 0, 300)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['outletId', 'title', 'category', 'fileName', 'fileType', 'fileSizeBytes', 'storagePath', 'downloadUrl', 'uploadedByUid', 'uploadedByName', 'createdAt']) &&
+        data.keys().hasOnly(['outletId', 'title', 'category', 'fileName', 'fileType', 'fileSizeBytes', 'storagePath', 'downloadUrl', 'uploadedByUid', 'uploadedByName', 'createdAt']) &&
+        isValidId(data.outletId) &&
+        isValidStr(data.title, 2, 140) &&
+        data.category in ['KYC', 'Compliance', 'Agreement', 'Audit', 'Remittance', 'Branding', 'Other'] &&
+        isValidStr(data.fileName, 1, 180) &&
+        isValidStr(data.fileType, 1, 80) &&
+        data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 20971520 &&
+        isValidStr(data.storagePath, 1, 300) &&
+        isValidStr(data.downloadUrl, 1, 600) &&
+        isValidStr(data.uploadedByUid, 1, 128) &&
+        isValidStr(data.uploadedByName, 1, 120) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReportRecord(data) {
+      return data.keys().hasAll(['outletId', 'title', 'periodType', 'reportModule', 'dateRangeLabel', 'generatedByUid', 'generatedByName', 'totalRecords', 'createdAt']) &&
+        data.keys().hasOnly(['outletId', 'title', 'periodType', 'reportModule', 'dateRangeLabel', 'generatedByUid', 'generatedByName', 'totalRecords', 'createdAt']) &&
+        isValidId(data.outletId) &&
+        isValidStr(data.title, 2, 160) &&
+        data.periodType in ['daily', 'weekly', 'monthly'] &&
+        data.reportModule in ['summary', 'atm_cards', 'remittance', 'kyc', 'attendance'] &&
+        isValidStr(data.dateRangeLabel, 1, 80) &&
+        isValidStr(data.generatedByUid, 1, 128) &&
+        isValidStr(data.generatedByName, 1, 120) &&
+        data.totalRecords is number && data.totalRecords >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['outletId', 'title', 'message', 'category', 'isRead', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['outletId', 'targetRole', 'title', 'message', 'category', 'isRead', 'createdByUid', 'createdAt']) &&
+        isValidId(data.outletId) &&
+        (!('targetRole' in data) || isValidStr(data.targetRole, 0, 40)) &&
+        isValidStr(data.title, 2, 140) &&
+        isValidStr(data.message, 2, 400) &&
+        data.category in ['transfer', 'kyc', 'leave', 'security', 'system'] &&
+        data.isRead is bool &&
+        isValidStr(data.createdByUid, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['outletId', 'actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['outletId', 'actorUid', 'actorName', 'actorEmail', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt']) &&
+        isValidId(data.outletId) &&
+        isValidStr(data.actorUid, 1, 128) &&
+        isValidStr(data.actorName, 1, 120) &&
+        (!('actorEmail' in data) || isValidStr(data.actorEmail, 0, 160)) &&
+        isValidStr(data.actorRole, 1, 40) &&
+        isValidStr(data.action, 2, 80) &&
+        isValidStr(data.targetCollection, 2, 64) &&
+        isValidStr(data.targetId, 1, 128) &&
+        isValidStr(data.details, 1, 400) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBrandingSetting(data) {
+      return data.keys().hasAll(['logoMode', 'tagline', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['authorizedLogoUrl', 'logoMode', 'tagline', 'updatedByUid', 'updatedAt']) &&
+        (!('authorizedLogoUrl' in data) || isValidStr(data.authorizedLogoUrl, 0, 600)) &&
+        data.logoMode in ['none', 'attached', 'custom_upload'] &&
+        isValidStr(data.tagline, 1, 140) &&
+        isValidStr(data.updatedByUid, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (
+        request.auth.uid == userId ||
+        isSuperAdmin() ||
+        isRegionalManager() ||
+        isOutletAdmin(existing().outletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() ||
+        isRegionalManager() ||
+        (hasUserDoc() && (userDoc().role == 'outlet_owner' || userDoc().role == 'outlet_manager') && resource.data.outletId == userDoc().outletId) ||
+        resource.data.uid == request.auth.uid
+      );
+      allow create: if isValidId(userId) && isVerifiedUser() &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().email == request.auth.token.email &&
+            (
+              (isBootstrappedAdmin() && incoming().role == 'super_admin' && incoming().status == 'active') ||
+              (incoming().role == 'employee' && incoming().status == 'pending' && incoming().outletId == 'UNASSIGNED')
+            )
+          )
+        );
+      allow update: if isValidId(userId) && isVerifiedUser() &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().outletId == existing().outletId &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])
+          ) ||
+          (
+            isOutletAdmin(existing().outletId) &&
+            incoming().outletId == existing().outletId &&
+            incoming().role in ['employee', 'outlet_manager'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /outlets/{outletId} {
+      allow get: if isValidId(outletId) && isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || isOutletMember(outletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.id == userDoc().outletId)
+      );
+      allow create: if isValidId(outletId) && isSuperAdmin() &&
+        isValidOutlet(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(outletId) && isVerifiedUser() &&
+        isValidOutlet(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            isOutletAdmin(outletId) &&
+            incoming().status == existing().status &&
+            incoming().outletCode == existing().outletCode &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['managerName', 'managerEmail', 'managerUid', 'contact', 'email', 'address', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(outletId) && isSuperAdmin();
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(employeeId) && isVerifiedUser() &&
+        isValidEmployee(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletAdmin(incoming().outletId));
+      allow update: if isValidId(employeeId) && isVerifiedUser() &&
+        isValidEmployee(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isOutletAdmin(existing().outletId));
+      allow delete: if isValidId(employeeId) && isSuperAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(customerId) && isVerifiedUser() &&
+        isValidCustomer(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if isValidId(customerId) && isVerifiedUser() &&
+        isValidCustomer(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isOutletMember(existing().outletId));
+      allow delete: if isValidId(customerId) && isSuperAdmin();
+    }
+
+    match /kyc_records/{kycId} {
+      allow get: if isValidId(kycId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(kycId) && isVerifiedUser() &&
+        isValidKycRecord(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if isValidId(kycId) && isVerifiedUser() &&
+        isValidKycRecord(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            existing().verificationStatus != 'verified' &&
+            (isOutletAdmin(existing().outletId) || (isOutletMember(existing().outletId) && incoming().verificationStatus in ['pending', 'under_review']))
+          )
+        );
+      allow delete: if isValidId(kycId) && isSuperAdmin();
+    }
+
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(attendanceId) && isVerifiedUser() &&
+        isValidAttendance(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if isValidId(attendanceId) && isVerifiedUser() &&
+        isValidAttendance(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            existing().status != 'checked_out' &&
+            (existing().userId == request.auth.uid || isOutletAdmin(existing().outletId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['checkOutTime', 'status', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(attendanceId) && isSuperAdmin();
+    }
+
+    match /leave_requests/{leaveId} {
+      allow get: if isValidId(leaveId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(leaveId) && isVerifiedUser() &&
+        isValidLeaveRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if isValidId(leaveId) && isVerifiedUser() &&
+        isValidLeaveRequest(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (
+            existing().status == 'pending' &&
+            isOutletAdmin(existing().outletId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewRemarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(leaveId) && isSuperAdmin();
+    }
+
+    match /remittances/{remittanceId} {
+      allow get: if isValidId(remittanceId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(remittanceId) && isVerifiedUser() &&
+        isValidRemittance(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().outletId) &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if isValidId(remittanceId) && isVerifiedUser() &&
+        isValidRemittance(incoming()) &&
+        incoming().outletId == existing().outletId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (existing().status != 'disbursed' && isOutletMember(existing().outletId))
+        );
+      allow delete: if isValidId(remittanceId) && isSuperAdmin();
+    }
+
+    match /atm_cards/{cardId} {
+      allow get: if isValidId(cardId) && (
+        isSuperAdmin() || isRegionalManager() || isOutletMember(existing().currentOutletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.currentOutletId == userDoc().outletId)
+      );
+      allow create: if isValidId(cardId) && isVerifiedUser() &&
+        isValidAtmCard(incoming()) &&
+        incoming().lastUpdatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().currentOutletId) &&
+        (isSuperAdmin() || isOutletAdmin(incoming().currentOutletId));
+      allow update: if isValidId(cardId) && isVerifiedUser() &&
+        isValidAtmCard(incoming()) &&
+        incoming().cardRef == existing().cardRef &&
+        incoming().maskedCardRef == existing().maskedCardRef &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().lastUpdatedBy == request.auth.uid && (
+          isSuperAdmin() ||
+          (
+            existing().status != 'delivered' &&
+            incoming().currentOutletId == existing().currentOutletId &&
+            isOutletMember(existing().currentOutletId) &&
+            (
+              (incoming().status in ['in_stock', 'assigned', 'ready_for_delivery', 'returned', 'damaged', 'lost'] &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['customerRef', 'customerName', 'status', 'responsibleEmployee', 'remarks', 'lastUpdatedBy', 'updatedAt'])) ||
+              (existing().status != 'pending_transfer' &&
+               existing().status != 'lost' &&
+               incoming().status == 'pending_transfer' &&
+               isValidId(incoming().pendingTransferId) &&
+               existsAfter(/databases/$(database)/documents/atm_card_transfers/$(incoming().pendingTransferId)) &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pendingTransferId', 'remarks', 'lastUpdatedBy', 'updatedAt'])) ||
+              (incoming().status == 'delivered' &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'customerRef', 'customerName', 'remarks', 'lastUpdatedBy', 'updatedAt']))
+            )
+          ) ||
+          (
+            existing().status == 'pending_transfer' &&
+            isValidId(existing().pendingTransferId) &&
+            exists(/databases/$(database)/documents/atm_card_transfers/$(existing().pendingTransferId)) &&
+            get(/databases/$(database)/documents/atm_card_transfers/$(existing().pendingTransferId)).data.toOutletId == incoming().currentOutletId &&
+            getAfter(/databases/$(database)/documents/atm_card_transfers/$(existing().pendingTransferId)).data.status == 'confirmed' &&
+            isOutletMember(incoming().currentOutletId) &&
+            incoming().previousOutletId == existing().currentOutletId &&
+            incoming().status == 'in_stock' &&
+            incoming().pendingTransferId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentOutletId', 'previousOutletId', 'pendingTransferId', 'status', 'responsibleEmployee', 'remarks', 'lastUpdatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(cardId) && isSuperAdmin();
+    }
+
+    match /atm_card_transfers/{transferId} {
+      allow get: if isValidId(transferId) && (
+        isSuperAdmin() || isRegionalManager() ||
+        isOutletMember(existing().fromOutletId) || isOutletMember(existing().toOutletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() ||
+        (hasUserDoc() && (resource.data.fromOutletId == userDoc().outletId || resource.data.toOutletId == userDoc().outletId))
+      );
+      allow create: if isValidId(transferId) && isVerifiedUser() &&
+        isValidAtmCardTransfer(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().status == 'pending_confirmation' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        outletExists(incoming().fromOutletId) &&
+        outletExists(incoming().toOutletId) &&
+        exists(/databases/$(database)/documents/atm_cards/$(incoming().cardId)) &&
+        get(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.currentOutletId == incoming().fromOutletId &&
+        get(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.status in ['in_stock', 'assigned', 'ready_for_delivery', 'returned'] &&
+        getAfter(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.status == 'pending_transfer' &&
+        getAfter(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.pendingTransferId == transferId &&
+        (isSuperAdmin() || isOutletMember(incoming().fromOutletId));
+      allow update: if isValidId(transferId) && isVerifiedUser() &&
+        isValidAtmCardTransfer(incoming()) &&
+        incoming().cardId == existing().cardId &&
+        incoming().fromOutletId == existing().fromOutletId &&
+        incoming().toOutletId == existing().toOutletId &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status == 'pending_confirmation' && (
+          (
+            incoming().status == 'confirmed' &&
+            incoming().receiverUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/atm_cards/$(existing().cardId)).data.currentOutletId == existing().toOutletId &&
+            getAfter(/databases/$(database)/documents/atm_cards/$(existing().cardId)).data.status == 'in_stock' &&
+            (isSuperAdmin() || isOutletMember(existing().toOutletId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receiverUid', 'receiverName', 'remarks', 'updatedAt'])
+          ) ||
+          (
+            incoming().status == 'cancelled' &&
+            (isSuperAdmin() || isOutletAdmin(existing().fromOutletId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(transferId) && isSuperAdmin();
+    }
+
+    match /atm_card_deliveries/{deliveryId} {
+      allow get: if isValidId(deliveryId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(deliveryId) && isVerifiedUser() &&
+        isValidAtmCardDelivery(incoming()) &&
+        incoming().deliveredByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        outletExists(incoming().outletId) &&
+        exists(/databases/$(database)/documents/atm_cards/$(incoming().cardId)) &&
+        get(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.currentOutletId == incoming().outletId &&
+        get(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.status in ['in_stock', 'assigned', 'ready_for_delivery'] &&
+        getAfter(/databases/$(database)/documents/atm_cards/$(incoming().cardId)).data.status == 'delivered' &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update, delete: if false;
+    }
+
+    match /atm_card_movements/{movementId} {
+      allow get: if isValidId(movementId) && (
+        isSuperAdmin() || isRegionalManager() || isOutletMember(existing().outletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(movementId) && isVerifiedUser() &&
+        isValidAtmCardMovement(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId) || (hasUserDoc() && userDoc().status == 'active'));
+      allow update, delete: if false;
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(docId) && isVerifiedUser() &&
+        isValidDocumentRecord(incoming()) &&
+        incoming().uploadedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if false;
+      allow delete: if isValidId(docId) && (isSuperAdmin() || isOutletAdmin(existing().outletId));
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && canReadOutlet(existing().outletId);
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() || (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(reportId) && isVerifiedUser() &&
+        isValidReportRecord(incoming()) &&
+        incoming().generatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isSuperAdmin() || isOutletMember(incoming().outletId));
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isSuperAdmin() || isRegionalManager() || existing().outletId == 'ALL' || isOutletMember(existing().outletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() ||
+        resource.data.outletId == 'ALL' ||
+        (hasUserDoc() && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(notifId) && isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isSuperAdmin() || isRegionalManager() || isOutletMember(incoming().outletId) || (hasUserDoc() && userDoc().status == 'active'));
+      allow update: if isValidId(notifId) && isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
+        (isSuperAdmin() || isRegionalManager() || existing().outletId == 'ALL' || isOutletMember(existing().outletId));
+      allow delete: if isValidId(notifId) && isSuperAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (
+        isSuperAdmin() || isRegionalManager() || isOutletAdmin(existing().outletId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperAdmin() || isRegionalManager() ||
+        (hasUserDoc() && (userDoc().role == 'outlet_owner' || userDoc().role == 'outlet_manager') && resource.data.outletId == userDoc().outletId)
+      );
+      allow create: if isValidId(logId) && isVerifiedUser() &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isVerifiedUser();
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isSuperAdmin() &&
+        isValidBrandingSetting(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
